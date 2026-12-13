@@ -283,6 +283,8 @@ const DXB_SCORE = {
   // Anetum class sheet is the table base. Self-pick stays 5 (MM DXB; Anetum photo reads 1).
   mahjong: 5,
   closing: 5,
+  // +1 on the hand when East wins OR East discards the Mahjong tile (Mahjong Dubai house rule)
+  east_dealer: 1,
   self_pick: 5,
   self_pick_flower_wall: 5,
   concealed_discard: 5,
@@ -439,7 +441,7 @@ const DXB_QUESTIONS = [
   // ── STEP 3: Closing + East in one screen ──
   { id:"closing", cat:"📣 Closing",
     q:"Did you Close your hand?",
-    hint:"Close = turning tiles face-down to declare tenpai. +5 pts. Not on Anetum as an East bonus.",
+    hint:"Close = turning tiles face-down to declare tenpai. +5 pts. East Seat / Dealer is a separate +1 when East wins or East discards the Mahjong tile.",
     type:"boolean",
     skip:(ans)=>["earthly","heavenly"].includes(ans.win_type)||ans.exposed==="fully_exposed",
   },
@@ -776,6 +778,18 @@ function calcDxbScore(raw) {
   let pts = 0;
   const breakdown = [];
   const add = (n, label) => { if(n>0){pts+=n; breakdown.push({pts:n,label});} };
+  const addEastDealer = () => {
+    // +1 when East/dealer wins, or East/dealer discarded the Mahjong tile
+    const eastWon = ans._winnerSeat === "E"
+      || ans.win_type === "heavenly"
+      || ans.win_extra === "heavenly";
+    const eastDiscarded = ans._discarderSeat === "E"
+      || ans.win_type === "earthly"
+      || ans.win_extra === "earthly";
+    if (eastWon || eastDiscarded) {
+      add(DXB_SCORE.east_dealer, "East Seat / Dealer");
+    }
+  };
 
   const closing   = ans.closing   ?? ans["closing.closing"]   ?? false;
   const good_eye  = ans.good_eye  ?? ans["eyes_wait.good_eye"]?? false;
@@ -785,17 +799,30 @@ function calcDxbScore(raw) {
   const fcEarly = Number(ans.flower_count||0);
   if(fcEarly===7){
     add(DXB_SCORE.seven_flowers_by_round[ans._roundWind] ?? DXB_SCORE.seven_flowers, "7 Flowers — instant win");
+    addEastDealer();
     return {pts,breakdown};
   }
-  if(fcEarly===8){ add(DXB_SCORE.eight_flowers,"8 Flowers — instant win"); return {pts,breakdown}; }
+  if(fcEarly===8){
+    add(DXB_SCORE.eight_flowers,"8 Flowers — instant win");
+    addEastDealer();
+    return {pts,breakdown};
+  }
 
   add(DXB_SCORE.mahjong, "Mahjong/Winning");
   if(closing && ans.special_hand!=="nico" && ans.special_hand!=="orphan13" && ans.special_hand!=="orphan16") {
     add(DXB_SCORE.closing, "Closing/Calling");
   }
 
-  if(ans.win_type==="heavenly" || extra==="heavenly") { add(DXB_SCORE.heavenly,"Heavenly Hand"); return {pts,breakdown}; }
-  if(ans.win_type==="earthly" || extra==="earthly") { add(DXB_SCORE.earthly,"Earthly Hand"); return {pts,breakdown}; }
+  if(ans.win_type==="heavenly" || extra==="heavenly") {
+    add(DXB_SCORE.heavenly,"Heavenly Hand");
+    addEastDealer();
+    return {pts,breakdown};
+  }
+  if(ans.win_type==="earthly" || extra==="earthly") {
+    add(DXB_SCORE.earthly,"Earthly Hand");
+    addEastDealer();
+    return {pts,breakdown};
+  }
 
   if(ans.win_type==="self_pick" || ans.win_type==="self_pick_flower") add(DXB_SCORE.self_pick,"Self Pick");
   if(ans.win_type==="self_pick_flower" || extra==="self_pick_flower") add(DXB_SCORE.self_pick_flower_wall,"Self Pick from Flower Wall");
@@ -933,6 +960,7 @@ function calcDxbScore(raw) {
   if(ans.special_hand==="diamond") add(DXB_SCORE.diamond,"Diamond Hand");
   if(ans.special_hand==="chicken") add(DXB_SCORE.chicken,"Chicken Hand");
 
+  addEastDealer();
   return {pts, breakdown};
 }
 
@@ -1447,12 +1475,17 @@ function DxbCameraTab({ game, onScore, players = [], roundWind = "E", onTableAct
       ...(selectedWinType ? { win_type: selectedWinType, _sheetWinType: true } : {}),
     };
     const winner = players.find(p => p.id === winnerId);
+    const discarder = selectedWinType === "discard" && selectedDiscarder
+      ? players.find(p => p.id === selectedDiscarder)
+      : null;
     if (!winner) return withWin;
     return {
       ...withWin,
       _winnerName: winner.name,
       _winnerSeat: winner.windId,
       _roundWind: roundWind,
+      // Used by calcDxbScore for East Seat / Dealer +1
+      ...(discarder ? { _discarderSeat: discarder.windId } : {}),
     };
   };
 
@@ -2057,7 +2090,7 @@ const GAMES = [
 // ─── DUBAI SCORING REFERENCE ─────────────────────────────────────────────────
 const DXB_REF = [
   { section:"Always Add First", items:[{name:"Mahjong / Winning",pts:5},{name:"Closing / Calling your hand",pts:5}] },
-  { section:"Winning Tile", items:[{name:"Self Pick from Wall",pts:5},{name:"Self Pick from Flower Wall",pts:5},{name:"Concealed Hand — Discard win",pts:5},{name:"Concealed Hand — Self Pick",pts:10},{name:"Fully Exposed / Last Man Standing",pts:15},{name:"Win within 7 tiles in the sea",pts:50},{name:"Human Hand — within 4 tiles",pts:80},{name:"Seabed — last tile from wall",pts:20},{name:"Rob a Gong",pts:10},{name:"Earthly — first discard by East",pts:90},{name:"Heavenly — dealer on deal",pts:100}] },
+  { section:"Winning Tile", items:[{name:"Self Pick from Wall",pts:5},{name:"Self Pick from Flower Wall",pts:5},{name:"Concealed Hand — Discard win",pts:5},{name:"Concealed Hand — Self Pick",pts:10},{name:"Fully Exposed / Last Man Standing",pts:15},{name:"Win within 7 tiles in the sea",pts:50},{name:"Human Hand — within 4 tiles",pts:80},{name:"Seabed — last tile from wall",pts:20},{name:"Rob a Gong",pts:10},{name:"East Seat / Dealer — East wins OR East discards the Mahjong tile",pts:1},{name:"Earthly — first discard by East",pts:90},{name:"Heavenly — dealer on deal",pts:100}] },
   { section:"Flowers", items:[{name:"Each Flower tile",pts:1},{name:"Flower of player's seat (+1 bonus each)",pts:"+1"},{name:"Mixed Bouquet (red+blue 1-4)",pts:5},{name:"Pure Bouquet (full set same colour)",pts:10},{name:"7 Flowers — Instant Win (20 E / 22 S / 24 W / 26 N)",pts:"20–26"},{name:"8 Flowers — Instant Win",pts:40},{name:"No Flowers",pts:1},{name:"No Honour tiles",pts:1},{name:"No Flowers AND No Honours",pts:5},{name:"No Flowers/Honours in All Sheung (includes the 5)",pts:15}] },
   { section:"Pair / Eyes", items:[{name:"Good Eyes — pair of 2s, 5s, or 8s (any suit)",pts:2},{name:"True Single Wait",pts:2},{name:"False Single Wait (min 3 tiles)",pts:2},{name:"Calling by Pairs",pts:2}] },
   { section:"Suit Hands", items:[{name:"2 Suits — no winds or dragons (flowers OK)",pts:5},{name:"2 Suits — no flowers, no honours",pts:15},{name:"Semi Pure — One Suit + Honours",pts:30},{name:"Pure Suit — One Suit Only",pts:90},{name:"All 5 Suits (3 suits + winds + dragons)",pts:10},{name:"Pure Honour — winds and dragons only",pts:140}] },
@@ -3531,8 +3564,9 @@ function GameApp({ isHost = false, room = null, onLeaveRoom, freshStart = false 
   ];
 
   // Dubai / Anetum / Mahjong Mates:
-  // - Self-pick: all 3 pay the full score. No East +1.
+  // - Self-pick: all losers pay the full hand score (East +1 is on the hand, not a pay multiplier).
   // - Discard: only the discarder pays. Up to 3 players can win the same discard.
+  // - Hand score includes +1 when East wins or East discards the Mahjong tile.
 
   const calcPayments = (score, winnerId, winType, discarderId, opts = {}) => {
     const winnerIds = (opts.winnerIds?.length ? opts.winnerIds : (winnerId ? [winnerId] : []))
