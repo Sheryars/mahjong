@@ -382,9 +382,9 @@ const DXB_QUESTIONS = [
     opts:[
       { id:"discard",          label:"Discard Win",          sub:"Only discarder pays",         emoji:"♟️",
         tiles:[{suit:"bam",n:5}] },
-      { id:"self_pick",        label:"Self Pick",            sub:"All 3 others pay · +5",      emoji:"🤲",
+      { id:"self_pick",        label:"Self Pick",            sub:"All pay · East +1 · +5",     emoji:"🤲",
         tiles:[{suit:"pin",n:3}] },
-      { id:"self_pick_flower", label:"Self Pick (Flower Wall)", sub:"+5 pts · All 3 pay",     emoji:"🌸",
+      { id:"self_pick_flower", label:"Self Pick (Flower Wall)", sub:"+5 pts · All pay · East +1", emoji:"🌸",
         tiles:[{suit:"flower",n:1}] },
       { id:"seabed",           label:"Last Tile from Wall",  sub:"Seabed +20 pts",             emoji:"🌊",
         tiles:[{suit:"man",n:9}] },
@@ -1660,7 +1660,7 @@ function DxbCameraTab({ game, onScore, players = [], roundWind = "E", onTableAct
       <div style={{fontSize:11,color:"var(--mj-muted)",letterSpacing:1.2,textTransform:"uppercase",marginBottom:8}}>How did they win?</div>
       <div style={{display:"flex",gap:8,marginBottom: selectedWinType==="discard"?12:0}}>
         {[
-          {id:"self_pick", label:"Self pick", sub:"All 3 pay the score"},
+          {id:"self_pick", label:"Self pick", sub:"All pay the score · East pays +1"},
           {id:"discard", label:"Discard", sub:"Discarder pays each winner"},
         ].map(wt=>{
           const sel = selectedWinType===wt.id;
@@ -2107,6 +2107,10 @@ const DXB_REF = [
   { section:"Gong (Kong = 4 of same)", items:[{name:"Open Gong (counts as 1 Concealed Pong)",pts:1},{name:"Concealed Gong (+collect 5 pts each immediately)",pts:2},{name:"Win by Robbing a Gong",pts:10},{name:"Four in 2 Ways (same 4 tiles = Sheung+Pong)",pts:5},{name:"Four in 3 Ways (2 Sheungs + pair)",pts:15},{name:"Four in 4 Ways (4 Sheungs)",pts:20}] },
   { section:"Terminals (1s and 9s)", items:[{name:"No Terminal Tiles (with honours OK)",pts:5},{name:"Simple hand — No Terminals AND No Honours",pts:5},{name:"All Terminals WITH Honours",pts:20},{name:"All Terminals — No Honours",pts:40},{name:"1×Terminal Pong Set (111+999 same suit)",pts:5},{name:"2×Terminal Pong Sets (mix)",pts:20},{name:"1×Terminal Sheung (123+789 same suit)",pts:5},{name:"2×Terminal Pure Sheung Sets",pts:20}] },
   { section:"Special Hands", items:[{name:"Nico Nico (7 pairs + 1 pong) — No Closing",pts:40},{name:"Nico Nico + 1 Gong",pts:"+10"},{name:"Nico Nico + 2 Gongs",pts:"+25"},{name:"13 Orphans — No Closing",pts:90},{name:"16 Orphans — No Closing",pts:50},{name:"16 Orphans sister sheungs",pts:"+5"},{name:"16 Orphans with 1s & 9s in all suits",pts:"+10"},{name:"Jade Hand (Green Dragon pong + all Bamboo)",pts:20},{name:"Ruby Hand (Red Dragon pong + all Characters)",pts:20},{name:"Diamond Hand (White Dragon pong + all Circles)",pts:20},{name:"Chicken Hand (only 1 pt before Mahjong)",pts:20}] },
+  { section:"Payments", items:[
+    {name:"Self Pick — each loser pays the hand score; East / dealer pays +1 extra",pts:"+1"},
+    {name:"Discard win — only the discarder pays the hand score",pts:"—"},
+  ]},
   { section:"Penalties", items:[{name:"False Mahjong — 25 to each other player (dealer stays)",pts:-25},{name:"Chasing Wind/Dragon Tiles",pts:-5},{name:"Chasing Suit Tiles",pts:-10}] },
   { section:"Draw / Bank", items:[
     {name:"Draw / wall out — each pays 5 into the Bank, East moves",pts:-5},
@@ -3563,10 +3567,10 @@ function GameApp({ isHost = false, room = null, onLeaveRoom, freshStart = false 
     {id:"you",label:"You",icon:"you"},
   ];
 
-  // Dubai / Anetum / Mahjong Mates:
-  // - Self-pick: all losers pay the full hand score (East +1 is on the hand, not a pay multiplier).
+  // Dubai / Taiwanese payment (taiwanese-mahjong.com/rules):
+  // - Self-pick: each loser pays the full hand score; the dealer (East) pays 1 extra.
   // - Discard: only the discarder pays. Up to 3 players can win the same discard.
-  // - Hand score includes +1 when East wins or East discards the Mahjong tile.
+  // - Hand score separately includes +1 when East wins or East discards the Mahjong tile.
 
   const calcPayments = (score, winnerId, winType, discarderId, opts = {}) => {
     const winnerIds = (opts.winnerIds?.length ? opts.winnerIds : (winnerId ? [winnerId] : []))
@@ -3580,7 +3584,9 @@ function GameApp({ isHost = false, room = null, onLeaveRoom, freshStart = false 
       const wid = winnerIds[0];
       const amt = Number(scores[wid] ?? score);
       players.filter(p => p.id !== wid).forEach(loser => {
-        payments.push({ fromId: loser.id, toId: wid, amount: amt });
+        // Dealer pays hand score + 1 when losing to a self-pick
+        const pay = loser.windId === "E" ? amt + DXB_SCORE.east_dealer : amt;
+        payments.push({ fromId: loser.id, toId: wid, amount: pay });
       });
     } else {
       if (!players.some(p => p.id === discarderId)) return [];
